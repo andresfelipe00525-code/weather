@@ -17,6 +17,71 @@ function App() {
 
 	const API_KEY = import.meta.env.VITE_OPENWEATHER_KEY;
 
+	const loadDefaultWeather = (defaultCity: string) => {
+		if (!API_KEY) {
+			setIsLoading(false);
+			return;
+		}
+
+		// Note: The OpenWeather API parameter 'lang=es' (Spanish) remains,
+		// as this affects the API response, not the UI strings.
+		const url = `https://api.openweathermap.org/data/2.5/weather?q=${defaultCity}&appid=${API_KEY}&units=metric&lang=es`;
+
+		axios
+			.get<WeatherResponse>(url)
+			.then((res) => {
+				setWeather(res.data);
+				setIsValidCity(false);
+				setBackground(res.data.weather[0].main);
+				setErrorMsg(null);
+			})
+			.catch(() => {
+				setErrorMsg(`Could not load the default location (${defaultCity}).`);
+			})
+			.finally(() => setIsLoading(false));
+	};
+
+	const getLocation = () => {
+		const timer = setTimeout(() => setCallToActionMsg(true), 3000);
+
+		const success = (position: GeolocationPosition) => {
+			clearTimeout(timer);
+			setCoords({
+				lat: position.coords.latitude,
+				lon: position.coords.longitude,
+			});
+		};
+
+		const error = (err: GeolocationPositionError) => {
+			clearTimeout(timer);
+
+			console.error(`Geolocation Error: CODE(${err.code}) - ${err.message}`);
+
+			let errorMessage = '';
+			if (err.code === err.TIMEOUT) {
+				errorMessage =
+					'The timeout for obtaining the location has expired. Please try again.';
+			} else if (err.code === err.PERMISSION_DENIED) {
+				errorMessage = 'Location permission denied. Please accept permissions.';
+			} else {
+				errorMessage =
+					'We could not find your location. Loading a default location.';
+			}
+
+			setErrorMsg(errorMessage);
+
+			loadDefaultWeather('London');
+		};
+
+		navigator.geolocation.getCurrentPosition(success, error, {
+			enableHighAccuracy: true,
+			timeout: 15000,
+			maximumAge: 0,
+		});
+
+		return () => clearTimeout(timer);
+	};
+
 	useEffect(() => {
 		getLocation();
 	}, []);
@@ -35,7 +100,7 @@ function App() {
 			})
 			.catch((err) => {
 				console.error(err);
-				setErrorMsg('We have no access to your location');
+				setErrorMsg('We have no access to your location'); // This was already in English
 			})
 			.finally(() => setIsLoading(false));
 	}, [coords]);
@@ -61,27 +126,6 @@ function App() {
 			.finally(() => setIsLoading(false));
 	}, [city]);
 
-	const getLocation = () => {
-		const timer = setTimeout(() => setCallToActionMsg(true), 3000);
-
-		const success = (position: GeolocationPosition) => {
-			setCoords({
-				lat: position.coords.latitude,
-				lon: position.coords.longitude,
-			});
-		};
-
-		const error = (err: GeolocationPositionError) => {
-			console.error('We have not access to your location', err.message);
-			setIsLoading(false);
-			setErrorMsg('We can not find your location, please accept permissions');
-		};
-
-		navigator.geolocation.getCurrentPosition(success, error);
-
-		return () => clearTimeout(timer);
-	};
-
 	const objStyles = {
 		backgroundImage: `url(/image/${background}.webp)`,
 	};
@@ -93,7 +137,7 @@ function App() {
 		>
 			<h1 className="text-4xl font-bold mb-12">🌦 Weather App</h1>
 
-			{isLoading && (
+			{isLoading && !weather && (
 				<>
 					<Loader />
 					{callToActionMsg && (
@@ -105,7 +149,8 @@ function App() {
 			)}
 
 			{errorMsg && (
-				<div>
+				<div className="p-4 bg-red-600 rounded-lg text-center mx-4">
+					<p className="font-bold">Error:</p>
 					<p>{errorMsg}</p>
 				</div>
 			)}
